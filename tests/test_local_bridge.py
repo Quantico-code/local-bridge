@@ -511,5 +511,61 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(body["ollama"])
 
 
+OPEN = "<" + "think>"
+CLOSE = "<" + "/think>"
+
+
+class ThinkTests(unittest.TestCase):
+
+    def test_strip_closed_block(self):
+        raw = OPEN + "\nThe user said hi." + CLOSE + "\n\nHello there."
+        self.assertEqual(local_bridge.strip_thinking(raw), "Hello there.")
+
+    def test_strip_unclosed_block_keeps_nothing_after(self):
+        self.assertEqual(local_bridge.strip_thinking(OPEN + "\nstill going"), "")
+
+    def test_filter_passes_normal_text(self):
+        f = local_bridge.ThinkFilter()
+        self.assertEqual(f.feed("Hello"), "Hello")
+        self.assertEqual(f.feed(" again"), " again")
+
+    def test_filter_holds_a_partial_tag(self):
+        f = local_bridge.ThinkFilter()
+        self.assertEqual(f.feed("<thi"), "")
+        self.assertEqual(f.feed("nk>plan" + CLOSE + "Hi"), "Hi")
+
+    def test_filter_flush_drops_unclosed_think(self):
+        f = local_bridge.ThinkFilter()
+        self.assertEqual(f.feed(OPEN + "\ncut off"), "")
+        self.assertEqual(f.flush(), "")
+        self.assertEqual(f.flush(), "")
+
+    def test_stream_events_drop_think(self):
+        lines = [
+            json.dumps({"message": {"content": OPEN}, "done": False}),
+            json.dumps({"message": {"content": "secret plan"}, "done": False}),
+            json.dumps({"message": {"content": CLOSE}, "done": False}),
+            json.dumps({"message": {"content": "Hello"}, "done": True, "eval_count": 3}),
+        ]
+        events = list(local_bridge.stream_events(lines, "m", "msg_1", 5))
+        text = "".join(
+            d["delta"]["text"] for name, d in events
+            if name == "content_block_delta"
+        )
+        self.assertEqual(text, "Hello")
+
+    def test_stream_events_unclosed_think_is_dropped(self):
+        lines = [
+            json.dumps({"message": {"content": OPEN}, "done": False}),
+            json.dumps({"message": {"content": "cut off"}, "done": True}),
+        ]
+        events = list(local_bridge.stream_events(lines, "m", "msg_1", 5))
+        text = "".join(
+            d["delta"]["text"] for name, d in events
+            if name == "content_block_delta"
+        )
+        self.assertEqual(text, "")
+
+
 if __name__ == "__main__":
     unittest.main()

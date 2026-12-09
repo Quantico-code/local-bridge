@@ -99,7 +99,10 @@ name. The longest alias wins, so `claude-haiku` beats `haiku`.
 - `count_tokens` is an estimate, not a tokenizer.
 - `tool_choice` cannot force a tool in Ollama. The bridge adds one system line
   that asks for the named tool. It is a hint, not a guarantee.
-- Prompt caching and thinking blocks are not translated.
+- Prompt caching is not translated.
+- A leading reasoning block is removed from the answer. If a reply stops
+  inside the reasoning, the visible text is empty. Raise `max_tokens` or use a
+  model without reasoning for short replies.
 
 ## Built on
 

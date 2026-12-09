@@ -13,6 +13,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import secrets
 import sys
 import time
@@ -256,10 +257,70 @@ def anthropic_to_ollama(payload: Dict[str, Any], model: str) -> Dict[str, Any]:
 # response mapping: Ollama -> Anthropic
 # --------------------------------------------------------------------------
 
+THINK_RE = re.compile(r"<think\b.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+def strip_thinking(text: str) -> str:
+    """Remove a reasoning model's think block from its answer."""
+    if not text:
+        return ""
+    cleaned = THINK_RE.sub("", text)
+    lowered = cleaned.lower()
+    if "<think" in lowered:
+        cleaned = cleaned[: lowered.find("<think")]
+    return cleaned.strip()
+
+
+class ThinkFilter:
+    """Drop a leading think block from a stream, without losing later text."""
+
+    def __init__(self) -> None:
+        self.pending = ""
+        self.done = False
+
+    def feed(self, piece: str) -> str:
+        if not piece:
+            return ""
+        if self.done:
+            return piece
+        self.pending += piece
+        text = self.pending
+        stripped = text.lstrip()
+        if not stripped:
+            return ""
+        low = stripped.lower()
+        if low.startswith("<think"):
+            end = low.find("</think>")
+            if end < 0:
+                return ""
+            lead = len(text) - len(stripped)
+            rest = text[lead + end + len("</think>"):]
+            self.done = True
+            self.pending = ""
+            return rest.lstrip("\n")
+        # Hold only while the text could still become a think tag.
+        if "<think".startswith(low):
+            return ""
+        self.done = True
+        self.pending = ""
+        return text
+
+    def flush(self) -> str:
+        """Return anything held back, unless it is an unterminated think block."""
+        if self.done:
+            return ""
+        self.done = True
+        out = self.pending
+        self.pending = ""
+        if out.lstrip().lower().startswith("<think"):
+            return ""
+        return out
+
+
 def ollama_to_anthropic(response: Dict[str, Any], model: str, message_id: str) -> Dict[str, Any]:
     message = response.get("message") or {}
     content: List[Dict[str, Any]] = []
-    text = message.get("content") or ""
+    text = strip_thinking(message.get("content") or "")
     if text:
         content.append({"type": "text", "text": text})
     tool_calls = message.get("tool_calls") or []
@@ -325,6 +386,7 @@ def stream_events(
     tool_calls: List[Dict[str, Any]] = []
     output_tokens = 0
     prompt_tokens = input_tokens
+    think = ThinkFilter()
 
     for raw in lines:
         if isinstance(raw, bytes):
@@ -340,16 +402,26 @@ def stream_events(
         message = obj.get("message") or {}
         piece = message.get("content") or ""
         if piece:
-            yield ("content_block_delta", {
-                "type": "content_block_delta",
-                "index": 0,
-                "delta": {"type": "text_delta", "text": piece},
-            })
+            visible = think.feed(piece)
+            if visible:
+                yield ("content_block_delta", {
+                    "type": "content_block_delta",
+                    "index": 0,
+                    "delta": {"type": "text_delta", "text": visible},
+                })
         for call in message.get("tool_calls") or []:
             tool_calls.append(call)
         if obj.get("done"):
             output_tokens = int(obj.get("eval_count") or output_tokens)
             prompt_tokens = int(obj.get("prompt_eval_count") or prompt_tokens)
+
+    leftover = think.flush()
+    if leftover:
+        yield ("content_block_delta", {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "text_delta", "text": leftover},
+        })
 
     yield ("content_block_stop", {"type": "content_block_stop", "index": 0})
 
