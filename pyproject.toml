@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Translate the Anthropic Messages API to a local Ollama model"
 requires-python = ">=3.9"
 license = {text = "The No-Selling Licence v1.0"}
+authors = [{name = "Quanti"}]
 
 [project.scripts]
 local-bridge = "local_bridge:main"
