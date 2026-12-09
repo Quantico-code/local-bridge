@@ -126,7 +126,7 @@ and `message_stop`. The HTTP layer is `http.server.ThreadingHTTPServer` with a
 python3 -m unittest discover -s tests -v
 ```
 
-35 tests. They use a stub Ollama server on localhost, so no internet is needed.
+The tests use a stub Ollama server on localhost, so no internet is needed.
 
 ## Licence
 

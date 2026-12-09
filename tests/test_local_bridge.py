@@ -509,6 +509,8 @@ class EndToEndTests(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/health", timeout=5) as response:
             body = json.loads(response.read().decode())
         self.assertTrue(body["ollama"])
+        self.assertIn("model_present", body)
+        self.assertTrue(body["model_present"])
 
 
 OPEN = "<" + "think>"

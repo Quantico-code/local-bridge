@@ -521,6 +521,16 @@ def ollama_alive(host: str, timeout: float = 2.0) -> bool:
         return False
 
 
+def model_available(names: List[str], name: str) -> bool:
+    """True when the model, or another tag of the same model, is installed."""
+    if not names:
+        return False
+    if name in names:
+        return True
+    base = name.split(":")[0]
+    return any(item.split(":")[0] == base for item in names)
+
+
 def ollama_models(host: str, timeout: float = 5.0) -> List[str]:
     try:
         with urllib.request.urlopen(host.rstrip("/") + "/api/tags", timeout=timeout) as response:
@@ -654,7 +664,13 @@ def make_handler(config: Config):
             path = self.path.split("?")[0]
             if path == "/health":
                 alive = ollama_alive(config.ollama)
-                self.send_json(200, {"ok": True, "ollama": alive, "model": config.model})
+                names = ollama_models(config.ollama) if alive else []
+                self.send_json(200, {
+                    "ok": True,
+                    "ollama": alive,
+                    "model": config.model,
+                    "model_present": model_available(names, config.model),
+                })
                 return
             if path == "/v1/models":
                 names = ollama_models(config.ollama)
