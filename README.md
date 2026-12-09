@@ -130,4 +130,8 @@ The tests use a stub Ollama server on localhost, so no internet is needed.
 
 ## Licence
 
-MIT. Ollama is MIT. The Anthropic API shape belongs to Anthropic.
+The No-Selling Licence v1.0. Free to use, not free to sell. See `LICENSE`.
+Commercial use needs a written licence and the credit terms in section 4.
+
+Ollama is MIT. The Anthropic API shape belongs to Anthropic. This is not an
+official Anthropic or Ollama product.
